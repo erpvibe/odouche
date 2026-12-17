@@ -83,6 +83,8 @@ value:
   and lists them. One that none of them builds exits 4.
 - With no source giving a value, or an empty `--project` or `--branch`, the command exits 2.
 - `--debug` says on stderr which source was used.
+- `osh ssh --allow-only` stops at the second row: it never reads the checkout's branch, as
+  [A shell on a build](#a-shell-on-a-build) says.
 
 ## A project's overview
 
@@ -514,6 +516,31 @@ no key, and its process becomes `ssh`, so the exit code is then `ssh`'s.
   address got through: `osh` sends nothing and becomes `ssh`.
 - Where there is no `ssh` to become, as on native Windows, the command to run by hand is shown
   and `osh` exits 14.
+
+`osh ssh --allow-only` sends that one request and nothing else: the "Allow my IP" of the page,
+from the command line. It tries no `ssh`, opens no shell and waits for nothing, so another tool
+of yours that connects with `ssh`, such as `rsync` or an editor, has the hour.
+
+```bash
+osh ssh --allow-only --yes
+```
+
+- It asks before it sends, and declining exits 1. `--yes` sends without asking, and is needed
+  when stdin or stderr is not a terminal: without it, `osh` exits 2.
+- It sends the request whether your address is already allowed or not, as the page does each
+  time the button is clicked. Whether Odoo.sh then counts the hour from the second request is
+  not known.
+- Odoo.sh takes the request on a branch and was seen to apply the rule to the whole project. So
+  `--allow-only` needs no branch and does not read the checkout's: it sends the request on the
+  production branch, which the question names and `--debug` says. `--branch` or `OSH_BRANCH`
+  names another, for a role that does not reach production, since Odoo.sh checks it against
+  that branch's stage. A refusal on the production branch says so, and a project with no
+  production branch is a usage error that asks for `--branch`.
+- Odoo.sh says the rule takes up to five minutes to apply, and `osh ssh --allow-only` does not
+  wait for it. `osh ssh -- true` run afterwards gets in once it applies. Until then it asks to
+  allow the address again, then waits.
+- It needs no `ssh` and no build, so it also runs on native Windows.
+- It takes no argument for `ssh`: one is a usage error, with exit code 2.
 
 ## A build's panels
 

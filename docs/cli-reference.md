@@ -822,6 +822,11 @@ It first tries `ssh` with no prompt. When that does not get in, it changes state
 asks Odoo.sh to allow this machine's address for one hour, unless declined, and tries again
 for up to ten minutes.
 
+`--allow-only` sends that request and nothing else, unless declined: no `ssh` is tried, no
+shell is opened, and the address is allowed again when it already was. Odoo.sh applies the
+rule to the project, so the flag needs no branch: the request is sent on the production one
+unless `--branch` or `OSH_BRANCH` names another.
+
 ```text
 osh ssh [OPTIONS] [SSH_ARGS]...
 ```
@@ -834,7 +839,8 @@ osh ssh [OPTIONS] [SSH_ARGS]...
 | --- | --- | --- |
 | `--project PROJECT` | The project's name. Default: the git checkout's. | `OSH_PROJECT` |
 | `--branch BRANCH` | The branch's name. Default: the git checkout's. | `OSH_BRANCH` |
-| `--yes`, `-y` | Allow this machine's address without asking, when `ssh` does not get in. Needed then when stdin or stderr is not a terminal. | |
+| `--yes`, `-y` | Allow this machine's address without asking, when `ssh` does not get in or with --allow-only. Needed then when stdin or stderr is not a terminal. | |
+| `--allow-only` | Change state on Odoo.sh and open no shell: allow this machine's address for one hour, as the Allow my IP button of a branch's SSH tab does. It tries no `ssh` and waits for nothing. Takes no SSH_ARGS. The rule covers the project, so the request is sent on the production branch unless --branch or OSH_BRANCH names another. The git checkout's branch is not read. | |
 
 Example:
 

@@ -18,6 +18,7 @@ from odouche_cli.app import app
 
 ACME = odouche.Project(id=1, name="acme", repository="acme/odoo", url="https://www.odoo.sh/project/acme")
 FEATURE = Branch(id=4, name="feature-x", stage=Stage.DEVELOPMENT, stage_name="dev")
+MAIN = Branch(id=1, name="main", stage=Stage.PRODUCTION, stage_name="production")
 BUILD = Build(
     id=104,
     name="acme-feature-x-104",
@@ -44,6 +45,9 @@ class StubClient:
     """Stands in for `odouche.Client`: answers with one branch, its build and the build's target."""
 
     latest: Build | None = BUILD
+    listed: tuple[Branch, ...] = (FEATURE,)
+    through: str | None = None
+    """The name of the branch the address was allowed on."""
     refused: odouche.OdoucheError | None = None
     denied: odouche.OdoucheError | None = None
     """What allowing the address raises."""
@@ -68,10 +72,10 @@ class StubClient:
 
     def branches(self, project: str) -> list[Branch]:
         assert project == ACME.name
-        return [FEATURE]
+        return list(self.listed)
 
     def latest_build(self, branch: Branch) -> Build | None:
-        assert branch == FEATURE
+        assert branch in self.listed
         return self.latest
 
     def ssh_target(self, build: Build) -> SshTarget:
@@ -83,8 +87,9 @@ class StubClient:
         return SshTarget(user=str(build.id), host=HOST)
 
     def allow_ip(self, branch: Branch) -> ipaddress.IPv4Address:
-        assert branch == FEATURE
+        assert branch in self.listed
         assert self.modes[-1] is False
+        type(self).through = branch.name
         self.events.append("allowed")
 
         if self.denied is not None:
@@ -479,3 +484,233 @@ def test_a_try_checks_no_host_key_records_none_and_forwards_nothing():
     assert options["BatchMode"] == options["ClearAllForwardings"] == "yes"
     assert options["ForwardAgent"] == options["ForwardX11"] == options["RequestTTY"] == "no"
     assert options["RemoteCommand"] == "none"
+
+
+def allow_only(*args: str, input: str | None = None):  # noqa: A002 - the runner's own name
+    return runner.invoke(app, ["ssh", "--project", "acme", "--allow-only", *args], input=input)
+
+
+@pytest.fixture
+def production(client: type[StubClient]) -> type[StubClient]:
+    """The project has a production branch beside the feature one."""
+    client.listed = (FEATURE, MAIN)
+
+    return client
+
+
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The question can be asked: stdin and stderr are a terminal."""
+    monkeypatch.setattr(_terminal, "stdin_is_terminal", lambda: True)
+    monkeypatch.setattr(_terminal, "stderr_is_terminal", lambda: True)
+
+
+@pytest.mark.usefixtures("asked")
+def test_allow_only_asks_then_sends_the_one_request_and_tries_no_ssh(
+    production: type[StubClient], executed: list[object], tries: Ssh, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+
+    result = allow_only(input="y\n")
+
+    assert result.exit_code == 0, result.output
+    assert production.modes == [True, False]
+    assert production.through == "main"
+    assert executed == ["closed", "allowed", "closed"]
+    assert tries.now == 0
+    assert result.stderr == (
+        "Odoo.sh can allow the address it sees from here on branch main, for one hour.\n"
+        "Allow it? [y/N]: Odoo.sh allowed 203.0.113.7 on project acme for one hour. It takes up to five minutes to apply.\n"
+    )
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("flag", ["--yes", "-y"])
+def test_allow_only_with_yes_sends_without_asking(production: type[StubClient], executed: list[object], flag: str):
+    result = allow_only(flag)
+
+    assert result.exit_code == 0, result.output
+    assert executed == ["closed", "allowed", "closed"]
+    assert (
+        result.stderr
+        == "Odoo.sh allowed 203.0.113.7 on project acme for one hour. It takes up to five minutes to apply.\n"
+    )
+
+
+@pytest.mark.usefixtures("asked")
+@pytest.mark.parametrize("answer", ["n\n", "\n", ""], ids=repr)
+def test_allow_only_declined_sends_nothing(production: type[StubClient], executed: list[object], answer: str):
+    result = allow_only(input=answer)
+
+    assert result.exit_code == 1
+    assert production.modes == [True]
+    assert executed == ["closed"]
+    assert result.stderr.endswith("Allow it? [y/N]: Nothing was sent.\n")
+
+
+def test_allow_only_with_no_terminal_and_no_yes_sends_nothing(production: type[StubClient], executed: list[object]):
+    result = allow_only()
+    said = unboxed(result.stderr)
+
+    assert result.exit_code == 2
+    assert "Stdin or stderr is not a terminal" in said
+    assert "Give --yes" in said
+    assert "None" not in said
+    assert production.modes == []
+    assert executed == []
+
+
+@pytest.mark.usefixtures("production")
+def test_allow_only_goes_through_the_production_branch_whatever_the_checkout_is_on(client: type[StubClient], checkout):
+    checkout("feature-x")
+
+    result = allow_only("--yes")
+
+    assert result.exit_code == 0, result.output
+    assert client.through == "main"
+    assert "production" not in result.stderr
+
+
+@pytest.mark.usefixtures("production")
+def test_allow_only_says_the_branch_it_goes_through_under_debug():
+    result = runner.invoke(app, ["--debug", "ssh", "--project", "acme", "--allow-only", "--yes"])
+
+    assert "Branch main, the production one, as no branch is given.\n" in result.stderr
+
+
+@pytest.mark.usefixtures("production")
+@pytest.mark.parametrize("given", [["--branch", "feature-x"], []], ids=["the option", "the environment"])
+def test_allow_only_goes_through_the_branch_that_is_given(
+    client: type[StubClient], monkeypatch: pytest.MonkeyPatch, given: list[str]
+):
+    if not given:
+        monkeypatch.setenv("OSH_BRANCH", "feature-x")
+
+    result = allow_only("--yes", *given)
+
+    assert result.exit_code == 0, result.output
+    assert client.through == "feature-x"
+
+
+def test_allow_only_needs_no_build(production: type[StubClient]):
+    production.latest = None
+    result = allow_only("--yes")
+
+    assert result.exit_code == 0, result.output
+    assert production.through == "main"
+
+
+def test_allow_only_in_a_project_with_no_production_branch_asks_for_a_branch(executed: list[object]):
+    result = allow_only("--yes")
+
+    assert result.exit_code == 2
+    assert "has no production branch to go through. Give a branch with --branch." in unboxed(result.stderr)
+    assert executed == ["closed"]
+
+
+@pytest.mark.parametrize("args", [["ls"], ["--", "-N"]])
+def test_allow_only_with_arguments_for_ssh_is_a_usage_error_before_any_request(
+    client: type[StubClient], executed: list[object], args: list[str]
+):
+    result = allow_only("--yes", *args)
+
+    assert result.exit_code == 2
+    assert "--allow-only runs nothing on the build" in unboxed(result.stderr)
+    assert client.modes == []
+    assert executed == []
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (odouche.PermissionDeniedError("Odoo.sh does not allow this to the session's user."), 5),
+        (odouche.UpstreamChangedError("allow_ip", "result"), 6),
+        (odouche.OutcomeUnknownError("Odoo.sh did not confirm the allow ip."), 10),
+    ],
+)
+def test_allow_only_odoo_sh_refuses_or_does_not_confirm(
+    production: type[StubClient], error: odouche.OdoucheError, code: int
+):
+    production.denied = error
+    result = allow_only("--yes")
+
+    assert result.exit_code == code
+    assert str(error) in unboxed(result.stderr)
+    assert ("Run `osh ssh --allow-only` again.\n" in result.stderr) is (code == 10)
+    assert "Odoo.sh allowed" not in result.stderr
+
+
+DENIED = odouche.PermissionDeniedError("Odoo.sh does not allow this to the session's user.")
+
+
+def test_allow_only_refused_on_the_production_branch_names_the_branch_option(production: type[StubClient]):
+    production.denied = DENIED
+    result = allow_only("--yes")
+
+    assert result.exit_code == 5
+    assert result.stderr.startswith(
+        "Odoo.sh refused the request on main, the production branch. "
+        "If your role does not reach production, name a branch it reaches with --branch.\n"
+    )
+
+
+def test_allow_only_refused_on_a_branch_that_was_given_says_no_more(production: type[StubClient]):
+    production.denied = DENIED
+    result = allow_only("--yes", "--branch", "feature-x")
+
+    assert result.exit_code == 5
+    assert "--branch" not in result.stderr
+
+
+def test_allow_only_with_a_branch_the_project_does_not_have_sends_nothing(
+    production: type[StubClient], executed: list[object]
+):
+    result = allow_only("--yes", "--branch", "nope")
+
+    assert result.exit_code == 4
+    assert "Project acme has no branch nope." in unboxed(result.stderr)
+    assert production.modes == [True]
+    assert executed == ["closed"]
+
+
+def test_allow_only_with_an_empty_branch_is_a_usage_error_before_any_request(
+    client: type[StubClient], executed: list[object]
+):
+    result = allow_only("--yes", "--branch", "")
+
+    assert result.exit_code == 2
+    assert client.modes == []
+    assert executed == []
+
+
+def test_allow_only_reads_an_empty_branch_in_the_environment_as_none(
+    production: type[StubClient], monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("OSH_BRANCH", "")
+
+    result = allow_only("--yes")
+
+    assert result.exit_code == 0, result.output
+    assert production.through == "main"
+
+
+def test_allow_only_before_the_other_options_is_read_the_same(production: type[StubClient]):
+    result = runner.invoke(app, ["ssh", "-y", "--allow-only", "--project", "acme"])
+
+    assert result.exit_code == 0, result.output
+    assert production.through == "main"
+
+
+def test_allow_only_after_the_first_argument_is_one_for_ssh(executed: list[object]):
+    result = run("ls", "--allow-only")
+
+    assert result.exit_code == 0
+    assert executed[-1] == (PROGRAM, ["ssh", "-l", "104", HOST, "ls", "--allow-only"], None)
+
+
+def test_ssh_with_no_branch_and_no_checkout_still_needs_one(executed: list[object]):
+    result = runner.invoke(app, ["ssh", "--project", "acme"])
+
+    assert result.exit_code == 2
+    assert "No branch." in unboxed(result.stderr)
+    assert executed == []

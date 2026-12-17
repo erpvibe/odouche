@@ -64,7 +64,7 @@ def resolve_project(ctx: typer.Context, value: str | None, projects: Callable[[]
     """
     if value is not None:
         _refuse_empty(ctx, value, "--project")
-        _debug(ctx, f"Project {value}, from {_source(ctx, 'project', '--project', PROJECT_ENV)}.")
+        debug(ctx, f"Project {value}, from {_source(ctx, 'project', '--project', PROJECT_ENV)}.")
 
         return value
 
@@ -89,7 +89,7 @@ def resolve_project(ctx: typer.Context, value: str | None, projects: Callable[[]
         )
         raise ContextError(msg, ctx=ctx)
 
-    _debug(ctx, f"Project {names[0]}, from the git checkout ({repository}).")
+    debug(ctx, f"Project {names[0]}, from the git checkout ({repository}).")
 
     return names[0]
 
@@ -101,7 +101,7 @@ def resolve_branch(ctx: typer.Context, value: str | None) -> str:
     """
     if value is not None:
         _refuse_empty(ctx, value, "--branch")
-        _debug(ctx, f"Branch {value}, from {_source(ctx, 'branch', '--branch', BRANCH_ENV)}.")
+        debug(ctx, f"Branch {value}, from {_source(ctx, 'branch', '--branch', BRANCH_ENV)}.")
 
         return value
 
@@ -111,7 +111,7 @@ def resolve_branch(ctx: typer.Context, value: str | None) -> str:
         msg = f"No branch. Give one with --branch or {BRANCH_ENV}, or run from a checkout that is on a branch."
         raise ContextError(msg, ctx=ctx)
 
-    _debug(ctx, f"Branch {branch}, from the git checkout.")
+    debug(ctx, f"Branch {branch}, from the git checkout.")
 
     return branch
 
@@ -195,7 +195,7 @@ def _source(ctx: typer.Context, parameter: str, flag: str, variable: str) -> str
     return variable if source is not None and source.name == "ENVIRONMENT" else flag
 
 
-def _debug(ctx: typer.Context, line: str) -> None:
+def debug(ctx: typer.Context, line: str) -> None:
     """Say on stderr which source was used, under `--debug`."""
     if ctx.find_root().params.get("debug"):
         typer.echo(line, err=True)

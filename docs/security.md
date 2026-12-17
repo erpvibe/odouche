@@ -127,6 +127,8 @@ hosts, which take a project's access token and not the session.
 - When it does not get in, `osh ssh` asks before allowing your address, unless `--yes` is given.
   Odoo.sh takes the address from the request, so odouche asks no other service for it. Behind a
   proxy set in the environment, the proxy's address is the one allowed.
+- `osh ssh --allow-only` sends that request and nothing else, as the page's button does: it
+  runs no `ssh`, becomes nothing, and asks before it sends unless `--yes` is given.
 - The MCP server has no such tool, with or without `--allow-changes`.
 
 ## A build's panels

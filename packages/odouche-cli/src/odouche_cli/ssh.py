@@ -2,8 +2,10 @@
 
 `osh` reads no key and holds no connection: its process becomes `ssh`. Before that, when `ssh`
 does not get in, it asks Odoo.sh to let this machine's address in, which is the one change it makes.
+With `--allow-only` that request is all it sends: it runs no `ssh` and becomes nothing.
 """
 
+import ipaddress
 import os
 import shlex
 import shutil
@@ -21,7 +23,16 @@ from rich.text import Text
 import odouche
 from odouche_cli import _terminal
 from odouche_cli._client import forget_session_env, open_client
-from odouche_cli._context import BranchOption, ContextError, ProjectOption, find_build, project_branch, resolve_branch
+from odouche_cli._context import (
+    BranchOption,
+    ContextError,
+    ProjectOption,
+    debug,
+    find_build,
+    project_branch,
+    resolve_branch,
+    resolve_project,
+)
 from odouche_cli._errors import EXIT_DECLINED, EXIT_NO_SSH, EXIT_OUTCOME_UNKNOWN, EXIT_TIMEOUT
 from odouche_cli._output import strip_control
 
@@ -67,8 +78,18 @@ YesOption = Annotated[
     typer.Option(
         "--yes",
         "-y",
-        help="Allow this machine's address without asking, when `ssh` does not get in. "
+        help="Allow this machine's address without asking, when `ssh` does not get in or with --allow-only. "
         "Needed then when stdin or stderr is not a terminal.",
+    ),
+]
+AllowOnlyOption = Annotated[
+    bool,
+    typer.Option(
+        "--allow-only",
+        help="Change state on Odoo.sh and open no shell: allow this machine's address for one hour, "
+        "as the Allow my IP button of a branch's SSH tab does. It tries no `ssh` and waits for nothing. "
+        "Takes no SSH_ARGS. The rule covers the project, so the request is sent on the production branch "
+        "unless --branch or OSH_BRANCH names another. The git checkout's branch is not read.",
     ),
 ]
 
@@ -80,13 +101,28 @@ def ssh(
     branch: BranchOption = None,
     *,
     yes: YesOption = False,
+    allow_only: AllowOnlyOption = False,
 ) -> None:
     """Open a shell on the branch's latest build, with your own `ssh`, its configuration and its keys.
 
     It first tries `ssh` with no prompt. When that does not get in, it changes state on Odoo.sh: it
     asks Odoo.sh to allow this machine's address for one hour, unless declined, and tries again
     for up to ten minutes.
+
+    `--allow-only` sends that request and nothing else, unless declined: no `ssh` is tried, no
+    shell is opened, and the address is allowed again when it already was. Odoo.sh applies the
+    rule to the project, so the flag needs no branch: the request is sent on the production one
+    unless `--branch` or `OSH_BRANCH` names another.
     """
+    if allow_only:
+        if args:
+            msg = "--allow-only runs nothing on the build: leave out what follows the options."
+            raise ContextError(msg, ctx=ctx)
+
+        _only_allow(ctx, project, branch, yes=yes)
+
+        return
+
     name = resolve_branch(ctx, branch)
 
     with open_client() as client:
@@ -105,6 +141,58 @@ def ssh(
 
     reach(ctx, found, target, program, yes=yes, again="osh ssh")
     hand_over(program, command)
+
+
+def _only_allow(ctx: typer.Context, project: str | None, branch: str | None, *, yes: bool) -> None:
+    """Ask Odoo.sh to let this machine's address in, once agreed, as the page's Allow my IP does when clicked.
+
+    Nothing is tried before or after: whether `ssh` gets in says nothing of a rule about to end.
+    """
+    # What needs no answer from Odoo.sh is refused before anything is asked of it.
+    given = None if branch is None else resolve_branch(ctx, branch)
+    _askable(ctx, None, yes=yes)
+
+    with open_client() as client:
+        project_name = resolve_project(ctx, project, client.projects)
+        through = _through(ctx, client, project_name, given)
+
+    offer = f"Odoo.sh can allow the address it sees from here on branch {through.name}, for one hour."
+
+    try:
+        address = _send(ctx, through, None, offer, yes=yes, hint="Run `osh ssh --allow-only` again.")
+    except odouche.PermissionDeniedError:
+        if given is None:
+            line = (
+                f"Odoo.sh refused the request on {through.name}, the production branch. "
+                "If your role does not reach production, name a branch it reaches with --branch."
+            )
+            typer.echo(strip_control(line), err=True)
+
+        raise
+
+    line = f"Odoo.sh allowed {address} on project {project_name} for one hour. It takes up to five minutes to apply."
+    typer.echo(strip_control(line), err=True)
+
+
+def _through(ctx: typer.Context, client: odouche.Client, project: str, branch: str | None) -> odouche.Branch:
+    """Return the branch the address is allowed through: the one given, or the production one.
+
+    Odoo.sh takes the request on a branch and was seen to apply the rule to the project. A
+    project's production branch does not depend on what the checkout is on. Odoo.sh checks the
+    user's role against the branch's stage, which is what `--branch` is for.
+    """
+    if branch is not None:
+        return client.branch(project, branch)
+
+    production = next((listed for listed in client.branches(project) if listed.stage is odouche.Stage.PRODUCTION), None)
+
+    if production is None:
+        msg = f"Project {project} has no production branch to go through. Give a branch with --branch."
+        raise ContextError(strip_control(msg), ctx=ctx)
+
+    debug(ctx, strip_control(f"Branch {production.name}, the production one, as no branch is given."))
+
+    return production
 
 
 def reach(
@@ -173,33 +261,9 @@ def _allow(
 ) -> None:
     """Ask Odoo.sh to let this machine's address in on the branch, once agreed, and wait until `ssh` gets in."""
     said = f"Your `ssh` does not get into build {target.user} from this machine's address: {kept_out}"
-
-    if not yes and not _terminal.can_ask():
-        msg = (
-            f"{said} Stdin or stderr is not a terminal, so allowing the address cannot be confirmed. "
-            "Give --yes to allow it without being asked, or use Allow my IP on the branch's page."
-        )
-        raise ContextError(strip_control(msg), ctx=ctx)
-
-    typer.echo(strip_control(said), err=True)
-
-    if not yes:
-        line = f"Odoo.sh can allow the address it sees from here on branch {branch.name}, for one hour."
-        typer.echo(strip_control(line), err=True)
-
-        if not _terminal.confirmed("Allow it?"):
-            typer.echo("Nothing was sent.", err=True)
-            raise typer.Exit(EXIT_DECLINED)
-
-    with open_client(writes=True) as client:
-        # Sent once: an error is reported, never retried.
-        try:
-            address = client.allow_ip(branch)
-        except odouche.OutcomeUnknownError as unknown:
-            typer.echo(strip_control(str(unknown)), err=True)
-            typer.echo(f"Run `{again}` again: it asks only if `ssh` still does not get in.", err=True)
-
-            raise typer.Exit(EXIT_OUTCOME_UNKNOWN) from None
+    offer = f"Odoo.sh can allow the address it sees from here on branch {branch.name}, for one hour."
+    hint = f"Run `{again}` again: it asks only if `ssh` still does not get in."
+    address = _send(ctx, branch, said, offer, yes=yes, hint=hint)
 
     typer.echo(f"Odoo.sh allowed {address} for one hour. It takes up to five minutes to apply.", err=True)
     still = _wait(program, target)
@@ -212,6 +276,50 @@ def _allow(
         typer.echo(strip_control(line), err=True)
 
         raise typer.Exit(EXIT_TIMEOUT)
+
+
+def _send(
+    ctx: typer.Context, branch: odouche.Branch, said: str | None, offer: str, *, yes: bool, hint: str
+) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """Say `said`, ask with `offer` unless `yes`, send the one request and return the address Odoo.sh allowed.
+
+    `said` is where `ssh` stands, when it was tried. `hint` is what the user is told to do when
+    Odoo.sh does not confirm the request.
+    """
+    _askable(ctx, said, yes=yes)
+
+    if said:
+        typer.echo(strip_control(said), err=True)
+
+    if not yes:
+        typer.echo(strip_control(offer), err=True)
+
+        if not _terminal.confirmed("Allow it?"):
+            typer.echo("Nothing was sent.", err=True)
+            raise typer.Exit(EXIT_DECLINED)
+
+    with open_client(writes=True) as client:
+        # Sent once: an error is reported, never retried.
+        try:
+            return client.allow_ip(branch)
+        except odouche.OutcomeUnknownError as unknown:
+            typer.echo(strip_control(str(unknown)), err=True)
+            typer.echo(hint, err=True)
+
+            raise typer.Exit(EXIT_OUTCOME_UNKNOWN) from None
+
+
+def _askable(ctx: typer.Context, said: str | None, *, yes: bool) -> None:
+    """Refuse, after `said`, to allow the address when that was not agreed to and cannot be asked."""
+    if yes or _terminal.can_ask():
+        return
+
+    msg = (
+        "Stdin or stderr is not a terminal, so allowing the address cannot be confirmed. "
+        "Give --yes to allow it without being asked, or use Allow my IP on the branch's page."
+    )
+
+    raise ContextError(strip_control(f"{said} {msg}" if said else msg), ctx=ctx)
 
 
 def _wait(program: str, target: odouche.SshTarget) -> str | None:

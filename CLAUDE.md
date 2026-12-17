@@ -115,13 +115,14 @@ These are design constraints, not guidelines:
 - Session values must not appear in logs, exceptions, `repr()`s, CLI output, or MCP tool results.
 - Every `osh` command opens its client read-only, except `osh builds rebuild`,
   `osh branches settings set`, `osh branches move`, `osh projects settings set`, `osh projects members add`,
-  `osh projects members role`, `osh backups create`, `osh backups download`, and `osh ssh` and `osh backups pull` when the
+  `osh projects members role`, `osh backups create`, `osh backups download`, `osh ssh --allow-only`, and `osh ssh` and `osh backups pull` when the
   user's `ssh` does not get in. Each asks before it sends unless `--yes` is given.
 - `osh ssh` replaces its process with the user's own `ssh`, and `osh backups pull` with their
   `rsync` or `scp` under umask `077`, with no flag that keeps the remote mode. odouche never reads,
   generates or uploads an SSH key, a backup's build name is checked before it is a remote path,
   and the target from upstream is checked as a user and a host before it is an argument. Before that it may try that `ssh` in batch mode with `true`, and allow the address
-  Odoo.sh sees, never one it names. There is no MCP tool for it, opt-in or not.
+  Odoo.sh sees, never one it names. `osh ssh --allow-only` sends that request alone, as the page's button
+  does: it runs no `ssh` and replaces its process with nothing. There is no MCP tool for it, opt-in or not.
 - The project's IP allow list takes only the addresses the user types into
   `osh projects settings set`, behind a question that names the change as one to access. No MCP
   tool changes it, public access or the session lifetime, opt-in or not: the tool's arguments

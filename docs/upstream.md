@@ -495,8 +495,13 @@ page shows. On the staging branch the rule took over five and a half minutes to 
 hour after it, a build of another branch of the project let the address in with no rule of its
 own, so a rule seems to cover the project, or the address, rather than the branch.
 
+Seen on 2026-12-17, on the page: the action clicked again within the hour answers as the first
+time, with the address and the same message. Whether the hour is then counted from the second
+request is not known.
+
 Not seen: the refusal for a stage above the user's access, a rule on one project tried from
-another, and an IPv6 address.
+another, an IPv6 address, and whether the rule also opens PostgreSQL on a dedicated server, as
+the permanent `ip_whitelist` does.
 
 ### Enumerations
 

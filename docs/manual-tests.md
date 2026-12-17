@@ -210,6 +210,8 @@ check that names production is the refusal.
 | S67 | After S64 | `osh projects members add <test-login>` | Refused before any question: already a member | 9 |
 | S68 | As R44 | `osh projects members add <another login> < /dev/null` | That the change cannot be confirmed, with `--yes` as the way, before any request | 2 |
 | S69 | A session whose grant on GitHub lacks `repo`, as before any search in the page | `osh projects members add <another login> --yes`, then search a user in the page's Collaborators item and grant it, then the same command | That the grant does not cover this, with the page's search as the way. Then the addition. Write into [upstream](upstream-project.md#members) whether the grant given in the browser covered the `osh` session. Remove `<test-login>` and `<another login>` in the page | 5, then 0 |
+| S70 | As S46, from a directory that is no checkout | `osh ssh --allow-only --project <project>`, and answer `y`. Then the same again with `--yes` | The question names the production branch, then `Odoo.sh allowed <address> on project <project> for one hour`, the address the page's Allow my IP shows, with no try of `ssh` and no waiting line. Within ten minutes `ssh <build id>@<host> true` gets in, after its question on the host key. The second run allows the address again with no question | 0 |
+| S71 | | `osh ssh --allow-only ls` | A usage error: `--allow-only` runs nothing on the build. No request and no try | 2 |
 
 ## Backups
 
