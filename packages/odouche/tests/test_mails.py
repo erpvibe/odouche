@@ -200,6 +200,48 @@ def test_a_list_over_the_cap_is_an_error_that_names_it(client, upstream, branch,
     assert messages.asked == []
 
 
+WORKER_NOT_FOUND = {"error": {"code": 404, "data": {"name": "werkzeug.exceptions.NotFound"}}}
+
+
+@pytest.mark.parametrize(
+    "answer", [WORKER_NOT_FOUND, lambda _: httpx2.Response(404)], ids=["a JSON-RPC error", "a status of 404"]
+)
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda client, branch, build: client.mails(PROJECT, branch, build),
+        lambda client, branch, build: client.mail(PROJECT, branch, build, FIRST),
+    ],
+    ids=["list", "one"],
+)
+def test_a_dropped_build_its_worker_no_longer_has_is_not_found(client, upstream, branch, build, messages, answer, read):
+    for listed in upstream.bodies[BUILDS]["result"][0]["builds"]:
+        listed["status"] = "dropped"
+
+    upstream.bodies[FETCH] = answer
+
+    with pytest.raises(
+        NotFoundError, match=f"The worker no longer has build {build.id}, which was dropped: there is no mail"
+    ):
+        read(client, branch, build)
+
+    assert messages.asked == []
+
+
+def test_a_worker_that_has_nothing_of_a_build_that_was_not_dropped_is_a_change_of_shape(
+    client, upstream, branch, build, messages
+):
+    for listed in upstream.bodies[BUILDS]["result"][0]["builds"]:
+        listed["status"] = "done"
+
+    upstream.bodies[FETCH] = WORKER_NOT_FOUND
+
+    with pytest.raises(UpstreamChangedError) as raised:
+        client.mails(PROJECT, branch, build)
+
+    assert raised.value.field == "error.data.name"
+
+
 def test_a_build_that_waits_for_a_worker_has_no_mail(client, upstream, branch, messages):
     waiting = client.build(BRANCH, 88240)
     upstream.requests.clear()

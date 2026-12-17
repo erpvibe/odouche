@@ -645,7 +645,7 @@ Each line is a `LogLine`:
     secrets of the instance. Neutralise it before showing it.
 
 - A dropped build can have none left: its worker no longer has it, and `logs`, `read_log` and
-  `follow_log` raise `NotFoundError`.
+  `follow_log` raise `NotFoundError`. `mails` and `mail` do the same for its mails.
 - A build has only some of the logs, and none while it waits for a worker. A log it does not have
   raises `NotFoundError`.
 - `tail=N` yields the last N lines, out of the log's last mebibyte.

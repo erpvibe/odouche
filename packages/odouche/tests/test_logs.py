@@ -365,6 +365,13 @@ def test_a_dropped_build_its_worker_no_longer_has_is_not_found(client, upstream,
         read(client, build)
 
 
+def test_a_dropped_build_its_worker_answers_404_for_is_not_found_in_the_same_words(client, upstream, build, file):
+    upstream.bodies[LIST] = lambda _: httpx2.Response(404)
+
+    with pytest.raises(NotFoundError, match=f"The worker no longer has build {build.id}, which was dropped"):
+        client.logs(PROJECT, build)
+
+
 def test_a_worker_that_has_nothing_of_a_build_that_was_not_dropped_is_a_change_of_shape(client, upstream, build, file):
     for listed in upstream.bodies[BUILDS]["result"][0]["builds"]:
         listed["status"] = "done"

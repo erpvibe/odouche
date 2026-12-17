@@ -35,6 +35,7 @@ class _Mailbox:
     worker: str
     token: Secret
     build_id: int
+    dropped: bool
 
     def path(self, action: str) -> str:
         return f"/paas/{self.build_id}/mail/json/{action}"
@@ -94,17 +95,21 @@ def _check(branch: Branch, build: Build) -> None:
 
 
 def _mailbox(transport: Transport, project: str, build: Build) -> _Mailbox | None:
-    worker = builds.worker(transport, build.branch_id, build.id)
+    worker, dropped = builds.held(transport, build.branch_id, build.id)
 
     if worker is None:
         return None
 
-    return _Mailbox(worker, projects.access_token(transport, project), build.id)
+    return _Mailbox(worker, projects.access_token(transport, project), build.id, dropped)
 
 
 def _listed(transport: Transport, box: _Mailbox) -> list[Reader]:
+    gone = builds.gone(box.build_id, "mail", dropped=box.dropped)
+
     try:
-        listed = transport.worker_call(_OPERATION, box.worker, box.path("fetch"), box.token, limit=MAX_MESSAGE)
+        listed = transport.worker_call(
+            _OPERATION, box.worker, box.path("fetch"), box.token, limit=MAX_MESSAGE, not_found=gone
+        )
     except TooLargeError:
         msg = f"The mails build {box.build_id} caught are over {MAX_MESSAGE // 1048576} MiB as the worker lists them, which the library does not read."
         raise OdoucheError(msg, operation=_OPERATION) from None

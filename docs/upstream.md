@@ -441,14 +441,23 @@ Log kinds are in [Enumerations](#enumerations). A build that is waiting for a wo
 `logs/list` was seen four times and log reads on five files, on a staging and a development
 build of one project, on two workers.
 
-For a `dropped` build that still has a `worker_url`, `logs/list` answers 200 with a JSON-RPC
-error: `error.code` is 404 and `error.data.name` is `werkzeug.exceptions.NotFound`, with
-werkzeug's own message. Seen on 2026-12-17 on three dropped builds of a production branch, which
-`builds` listed before the one that runs. It is read as a build with no log left, and only for a
-build `builds` gives as `dropped`: for any other it is still an answer the reference does not
-describe. With a `build_limit` of 1 the same branch answered the build that runs, so the three
-dropped builds have higher ids and are not what `builds` calls the latest. Not seen: what the
-mails of such a build answer, and a log read on it.
+For a `dropped` build that still has a `worker_url`, the worker can have nothing left. Seen on
+2026-12-17 on one project, for `logs/list` and for the [mails](upstream-branches.md) `fetch`
+alike:
+
+| Build | Answer |
+| --- | --- |
+| Dropped, of a production branch (three builds, logs only) and of a staging branch (one) | 200 with a JSON-RPC error: `error.code` is 404 and `error.data.name` is `werkzeug.exceptions.NotFound`, with werkzeug's own message |
+| Dropped, of a development branch (three builds) | 404, with no JSON |
+
+Either is read as a build with no log or no mail left, and only for a build `builds` gives as
+`dropped`: for any other, the JSON-RPC error is still an answer the reference does not describe.
+A dropped build can also still have its logs, as the one of `builds.json` did.
+
+On the production branch, `builds` listed the three dropped builds before the one that runs. With
+a `build_limit` of 1 the same branch answered the build that runs, so the dropped ones have
+higher ids and are not what `builds` calls the latest. Not seen: a log read and the mails
+`message` on such a build.
 
 ### Rebuild
 

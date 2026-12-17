@@ -157,11 +157,8 @@ def _source(transport: Transport, project: str, build: Build) -> _Source | None:
 
 
 def _logs(transport: Transport, source: _Source) -> list[Log]:
-    # A worker was seen to have nothing left of a dropped build. For any other build that answer is not known.
-    gone = f"The worker no longer has build {source.build_id}, which was dropped: there is no log of it to read."
-    listed = transport.worker_call(
-        _OPERATION, source.worker, source.path("list"), source.token, not_found=gone if source.dropped else None
-    )
+    gone = builds.gone(source.build_id, "log", dropped=source.dropped)
+    listed = transport.worker_call(_OPERATION, source.worker, source.path("list"), source.token, not_found=gone)
     answer = Reader(_OPERATION, listed)
 
     return [

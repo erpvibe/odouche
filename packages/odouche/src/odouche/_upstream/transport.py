@@ -50,7 +50,7 @@ _ACCESS_DENIED = "odoo.exceptions.AccessError"
 # The error Odoo.sh gives no reason for. It was `builtins.Exception` until `RedactedError` was seen on 2026-12-17.
 _UNEXPLAINED = frozenset({"builtins.Exception", "RedactedError"})
 _INSUFFICIENT_SCOPE = "odoo.addons.paas_master.controllers.controllers.InsufficientScopeError"
-# What a worker answers, in a JSON-RPC error, for a build it no longer has.
+# What a staging worker answers, in a JSON-RPC error, for a build it no longer has. A development one answers 404.
 _WORKER_NOT_FOUND = "werkzeug.exceptions.NotFound"
 _SESSION_ALPHABET = re.compile(r"[A-Za-z0-9_-]+")
 _WORKER = re.compile(r"https://[a-z0-9-]+\.odoo\.com")
@@ -457,7 +457,8 @@ class Transport:
         It is repeated as a `call` with `retry` is, so it is for reads only. With `limit`, an
         answer is read no further than that many bytes, and one longer raises `TooLargeError`.
         `not_found` is the message of the `NotFoundError` raised when the worker answers that it
-        has nothing at the path, as it does for a build it no longer has.
+        has nothing at the path, as it does for a build it no longer has: with a status of 404, or
+        with that error in a JSON-RPC answer.
         """
         if params is not None and "token" in params:
             raise ValueError("The token is sent by the transport alone")
@@ -469,7 +470,8 @@ class Transport:
         if answer.status == httpx2.codes.OK and answer.body is _OVERSIZED:
             raise TooLargeError
 
-        gone = answer.status == httpx2.codes.OK and _error_name(answer.body) == _WORKER_NOT_FOUND
+        named = answer.status == httpx2.codes.OK and _error_name(answer.body) == _WORKER_NOT_FOUND
+        gone = named or answer.status == httpx2.codes.NOT_FOUND
 
         if gone and not_found is not None:
             raise NotFoundError(not_found, operation=operation, status=answer.status)

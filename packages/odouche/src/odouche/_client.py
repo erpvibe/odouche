@@ -610,9 +610,10 @@ class Client:
         At most `limit` mails, out of the latest 1000 the worker keeps. They are asked of the
         build's worker with the project's token, never with the session, and none while the build
         waits for a worker. A mail's fields are untrusted: the build's code or its data wrote them.
-        Raises `NotFoundError` for a branch of another stage, before any request, or a build not
-        among its branch's latest, `ValueError` for a build of another branch, and `OdoucheError`
-        when the worker's list is over 16 MiB, which is not read.
+        Raises `NotFoundError` for a branch of another stage, before any request, a build not
+        among its branch's latest, or one that was dropped and its worker no longer has,
+        `ValueError` for a build of another branch, and `OdoucheError` when the worker's list is
+        over 16 MiB, which is not read.
         """
         return mails.mails(self._transport, _project_name(project), branch, build, limit)
 

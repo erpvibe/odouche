@@ -45,13 +45,8 @@ def build(transport: Transport, branch_id: int, build_id: int, *, within: float 
     raise not_listed(branch_id, build_id)
 
 
-def worker(transport: Transport, branch_id: int, build_id: int) -> str | None:
-    """Return the address of the worker that holds a build, or `None` while it waits for one."""
-    return held(transport, branch_id, build_id)[0]
-
-
 def held(transport: Transport, branch_id: int, build_id: int) -> tuple[str | None, bool]:
-    """Return the address of a build's worker, as `worker` does, and whether the build was dropped."""
+    """Return the address of the worker that holds a build, or `None` while it waits for one, and whether it was dropped."""
     number("build", build_id)
 
     for listed in _listed(transport, branch_id, DEFAULT_LIMIT):
@@ -59,6 +54,18 @@ def held(transport: Transport, branch_id: int, build_id: int) -> tuple[str | Non
             return listed.optional_text("worker_url"), listed.text("status") == BuildStatus.DROPPED.value
 
     raise not_listed(branch_id, build_id)
+
+
+def gone(build_id: int, kept: str, *, dropped: bool) -> str | None:
+    """Return what to say when a worker has nothing of a build, or `None` when that is not a known answer.
+
+    A worker was seen to have nothing left of a dropped build, and of no other. `kept` is what the
+    worker would have held of it, in the singular.
+    """
+    if not dropped:
+        return None
+
+    return f"The worker no longer has build {build_id}, which was dropped: there is no {kept} of it to read."
 
 
 def host(build: Build, operation: str) -> str | None:

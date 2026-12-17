@@ -255,6 +255,23 @@ def test_a_worker_that_has_nothing_at_the_path_is_not_found_where_the_request_sa
     assert upstream.rejected == 0
 
 
+def test_a_worker_that_answers_404_is_not_found_with_the_words_of_the_request(connect):
+    transport, _ = connect(httpx2.Response(404, text="Not Found t0k3n"))
+
+    with pytest.raises(NotFoundError, match="No such build") as raised:
+        transport.worker_call("mails", WORKER, "/paas/1/mail/json/fetch", Secret("t0k3n"), not_found="No such build.")
+
+    assert (raised.value.operation, raised.value.status) == ("mails", 404)
+    assert "t0k3n" not in f"{raised.value} {raised.value!r}"
+
+
+def test_a_worker_that_answers_404_is_not_found_with_other_words_without_the_option(connect):
+    transport, _ = connect(httpx2.Response(404))
+
+    with pytest.raises(NotFoundError, match="nothing at this address"):
+        transport.worker_call("mails", WORKER, "/paas/1/mail/json/fetch", Secret("t0k3n"))
+
+
 def test_a_worker_that_has_nothing_at_the_path_is_a_change_of_shape_without_the_option(connect):
     transport, _ = connect(httpx2.Response(200, json=WORKER_NOT_FOUND))
 
