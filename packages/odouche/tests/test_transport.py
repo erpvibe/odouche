@@ -12,6 +12,7 @@ import pytest
 from odouche import (
     NotFoundError,
     OdoucheError,
+    OutcomeUnknownError,
     PermissionDeniedError,
     Secret,
     SessionExpiredError,
@@ -474,6 +475,8 @@ def test_maps_a_failure_to_a_library_error(connect, answer, cls, status):
         (httpx2.Response(200, content=b"\xff"), "body"),
         (httpx2.Response(200, json=[1]), "body"),
         (httpx2.Response(200, json={"error": {"data": {"name": "builtins.Exception"}}}), "error.data.name"),
+        (httpx2.Response(200, json={"error": {"data": {"name": "RedactedError"}}}), "error.data.name"),
+        (httpx2.Response(200, json={"error": {"data": {"name": ["RedactedError"]}}}), "error.data.name"),
     ],
 )
 def test_reports_an_answer_the_reference_does_not_describe(connect, answer, field):
@@ -517,10 +520,27 @@ def test_a_grant_without_a_scope_says_where_to_give_it_when_the_request_does(con
 
 
 UNEXPLAINED = {"error": {"data": {"name": "builtins.Exception", "message": "error code: SH-5ecr3t"}}}
+# The keys seen on 2026-12-17. What `debug` and `context` held was not written down.
+REDACTED = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+        "code": 0,
+        "message": "Odoo Server Error",
+        "data": {
+            "name": "RedactedError",
+            "message": "error code: SH-5ecr3t\nSH-5ecr3t",
+            "arguments": ["error code: SH-5ecr3t", "SH-5ecr3t"],
+            "context": {},
+            "debug": "SH-5ecr3t",
+        },
+    },
+}
 
 
-def test_an_unexplained_error_is_not_found_where_the_request_says_so(connect):
-    transport, upstream = connect(httpx2.Response(200, json=UNEXPLAINED))
+@pytest.mark.parametrize("body", [UNEXPLAINED, REDACTED], ids=["builtins.Exception", "RedactedError"])
+def test_an_unexplained_error_is_not_found_where_the_request_says_so(connect, body):
+    transport, upstream = connect(httpx2.Response(200, json=body))
 
     with pytest.raises(NotFoundError, match="No such branch") as raised:
         transport.call(OPERATION, PATH, not_found="No such branch.")
@@ -551,12 +571,24 @@ def test_any_other_error_is_what_it_is_without_the_option(connect, answer, cls, 
     assert upstream.rejected == rejected
 
 
+@pytest.mark.parametrize("body", [UNEXPLAINED, REDACTED], ids=["builtins.Exception", "RedactedError"])
+def test_a_change_answered_with_an_unexplained_error_is_unknown(connect, body):
+    transport, upstream = connect(httpx2.Response(200, json=body))
+
+    with pytest.raises(OutcomeUnknownError, match="Look before trying again") as raised:
+        transport.change(OPERATION, PATH)
+
+    assert len(upstream.requests) == 1
+    assert "SH-5ecr3t" not in f"{raised.value} {raised.value!r}"
+
+
 @pytest.mark.parametrize(
     "answer",
     [
         fixture("unauthenticated.json"),
         fixture("access_error.json"),
         httpx2.Response(200, json=UNEXPLAINED),
+        httpx2.Response(200, json=REDACTED),
         redirect("https://evil.example.com/"),
         httpx2.Response(404),
         httpx2.Response(502),

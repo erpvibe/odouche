@@ -47,7 +47,8 @@ _BUS_VERSION = "18.0-7"
 _BUS_MESSAGE = 1048576
 _SESSION_EXPIRED = "odoo.http.SessionExpiredException"
 _ACCESS_DENIED = "odoo.exceptions.AccessError"
-_UNEXPLAINED = "builtins.Exception"
+# The error Odoo.sh gives no reason for. It was `builtins.Exception` until `RedactedError` was seen on 2026-12-17.
+_UNEXPLAINED = frozenset({"builtins.Exception", "RedactedError"})
 _INSUFFICIENT_SCOPE = "odoo.addons.paas_master.controllers.controllers.InsufficientScopeError"
 _SESSION_ALPHABET = re.compile(r"[A-Za-z0-9_-]+")
 _WORKER = re.compile(r"https://[a-z0-9-]+\.odoo\.com")
@@ -207,6 +208,11 @@ def _error_name(body: object) -> object:
     return cast("dict[str, object]", data).get("name") if isinstance(data, dict) else None
 
 
+def _is_unexplained(name: object) -> bool:
+    """Tell whether an exception's name is one Odoo.sh gives with an error code and no reason."""
+    return isinstance(name, str) and name in _UNEXPLAINED
+
+
 def _lands_on(location: str | None, path: str) -> bool:
     """Tell whether a redirect sends the browser to a path of Odoo.sh."""
     if location is None:
@@ -291,7 +297,7 @@ def _error(operation: str, answer: _Answer, not_found: str | None) -> OdoucheErr
     if status == httpx2.codes.OK and isinstance(name, str) and name in _DENIALS:
         return PermissionDeniedError(_DENIALS[name], operation=operation, status=status)
 
-    if not_found is not None and status == httpx2.codes.OK and name == _UNEXPLAINED:
+    if not_found is not None and status == httpx2.codes.OK and _is_unexplained(name):
         return NotFoundError(not_found, operation=operation, status=status)
 
     field = _unexpected(status, answer.body)
@@ -400,7 +406,7 @@ class Transport:
         if answer.status is None:
             unknown = answer.failure not in _NOT_SENT
         else:
-            unknown = httpx2.codes.is_server_error(answer.status) or _error_name(answer.body) == _UNEXPLAINED
+            unknown = httpx2.codes.is_server_error(answer.status) or _is_unexplained(_error_name(answer.body))
 
         if unknown:
             raise OutcomeUnknownError(

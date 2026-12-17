@@ -516,8 +516,8 @@ that was not seen has never been observed in a payload.
 | --- | --- | --- |
 | Page: `GET /project/no-such-project` | 404 | An HTML page titled `Page Not Found` |
 | `POST /app/project/no-such-owner-no-such-repo-1/branches` | 200 | `error.data.name` is `odoo.exceptions.AccessError` |
-| `POST /app/project/no-such-project/get_info` | 200 | `error.data.name` is `builtins.Exception` |
-| `POST /app/branch/1/builds` | 200 | `error.data.name` is `builtins.Exception` |
+| `POST /app/project/no-such-project/get_info` | 200 | `error.data.name` is `RedactedError` |
+| `POST /app/branch/1/builds` | 200 | `error.data.name` is `RedactedError` |
 
 Fixtures: `not_found.html`, cut down to its title, and `access_error.json`.
 
@@ -528,8 +528,15 @@ it does not have.
 - The `AccessError` message names the signed-in user, their id and `paas.repository`. The
   `technical_name` ended in `-1`, so it was probably read as repository 1, which the user cannot
   read.
-- The `builtins.Exception` message is only `If the error persists contact the support and
+- The `RedactedError` message is only `If the error persists contact the support and
   communicate the following error code: SH-<hex>`. Nothing tells it from a server failure.
+- The name was `builtins.Exception` on 2026-10-04, with the same message. On 2026-12-17 both
+  requests, sent again by hand, answered `RedactedError`: a name with no module, an `error.code`
+  of 0, and `arguments`, `context` and `debug` beside the message. When it changed is not known,
+  so both names are read as the same error.
+- The other names did not change with it. On 2026-12-17 the `branches` request above still
+  answered `odoo.exceptions.AccessError`, and `POST /app/projects` with no session or a made-up
+  one still answered `odoo.http.SessionExpiredException`.
 - The `branches` and `builds` answers had `"id": null`; the `get_info` answer had the request's id.
 
 The unauthenticated answer is in [Without a valid session](#without-a-valid-session), and in
@@ -541,9 +548,11 @@ The unauthenticated answer is in [Without a valid session](#without-a-valid-sess
   expires, what a wrong `version` costs, and whether a socket that sends no idle frame is closed.
 - The JSON answer for a `technical_name` whose trailing id belongs to no project, and whether
   anything before that id is read.
-- Whether `builtins.Exception` on a branch or build request means it does not exist, is forbidden,
+- Whether `RedactedError` on a branch or build request means it does not exist, is forbidden,
   or either.
 - Whether `builds` honours a `build_limit` above 4, and `history` an `offset` above 0.
 - How long the `access_token` lasts, and whether it changes when the session does.
 - Which fields vary between projects: one project was captured.
 - The answers to a collaborator who is not an admin.
+- Whether the refusal for a GitHub grant without `repo` kept its name when `builtins.Exception`
+  became `RedactedError`: it was not asked again, since it needs a narrowed grant.
