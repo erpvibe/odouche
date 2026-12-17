@@ -40,6 +40,7 @@ class _Source:
     worker: str
     token: Secret
     build_id: int
+    dropped: bool
 
     def path(self, name: str) -> str:
         return f"/paas/build/{self.build_id}/logs/{name}"
@@ -147,16 +148,22 @@ def follow(
 
 
 def _source(transport: Transport, project: str, build: Build) -> _Source | None:
-    worker = builds.worker(transport, build.branch_id, build.id)
+    worker, dropped = builds.held(transport, build.branch_id, build.id)
 
     if worker is None:
         return None
 
-    return _Source(worker, projects.access_token(transport, project), build.id)
+    return _Source(worker, projects.access_token(transport, project), build.id, dropped)
 
 
 def _logs(transport: Transport, source: _Source) -> list[Log]:
-    answer = Reader(_OPERATION, transport.worker_call(_OPERATION, source.worker, source.path("list"), source.token))
+    # A worker was seen to have nothing left of a dropped build. For any other build that answer is not known.
+    gone = f"The worker no longer has build {source.build_id}, which was dropped: there is no log of it to read."
+    listed = transport.worker_call(
+        _OPERATION, source.worker, source.path("list"), source.token, not_found=gone if source.dropped else None
+    )
+    answer = Reader(_OPERATION, listed)
+
     return [
         Log(
             kind=_KINDS.get(log.text("name"), LogKind.UNKNOWN),

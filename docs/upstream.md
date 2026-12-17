@@ -441,6 +441,15 @@ Log kinds are in [Enumerations](#enumerations). A build that is waiting for a wo
 `logs/list` was seen four times and log reads on five files, on a staging and a development
 build of one project, on two workers.
 
+For a `dropped` build that still has a `worker_url`, `logs/list` answers 200 with a JSON-RPC
+error: `error.code` is 404 and `error.data.name` is `werkzeug.exceptions.NotFound`, with
+werkzeug's own message. Seen on 2026-12-17 on three dropped builds of a production branch, which
+`builds` listed before the one that runs. It is read as a build with no log left, and only for a
+build `builds` gives as `dropped`: for any other it is still an answer the reference does not
+describe. With a `build_limit` of 1 the same branch answered the build that runs, so the three
+dropped builds have higher ids and are not what `builds` calls the latest. Not seen: what the
+mails of such a build answer, and a log read on it.
+
 ### Rebuild
 
 `POST /app/branch/<id>/rebuild`, no params. Fixture: `rebuild.json`.

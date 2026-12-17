@@ -344,6 +344,39 @@ def test_a_build_that_is_no_longer_listed_is_not_found(client, build, file):
         client.logs(PROJECT, dataclasses.replace(build, id=1))
 
 
+WORKER_NOT_FOUND = {"error": {"code": 404, "data": {"name": "werkzeug.exceptions.NotFound"}}}
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda client, build: client.logs(PROJECT, build),
+        lambda client, build: list(client.read_log(PROJECT, build, LogKind.INSTALL)),
+    ],
+    ids=["list", "read"],
+)
+def test_a_dropped_build_its_worker_no_longer_has_is_not_found(client, upstream, build, file, read):
+    for listed in upstream.bodies[BUILDS]["result"][0]["builds"]:
+        listed["status"] = "dropped"
+
+    upstream.bodies[LIST] = WORKER_NOT_FOUND
+
+    with pytest.raises(NotFoundError, match=f"The worker no longer has build {build.id}, which was dropped"):
+        read(client, build)
+
+
+def test_a_worker_that_has_nothing_of_a_build_that_was_not_dropped_is_a_change_of_shape(client, upstream, build, file):
+    for listed in upstream.bodies[BUILDS]["result"][0]["builds"]:
+        listed["status"] = "done"
+
+    upstream.bodies[LIST] = WORKER_NOT_FOUND
+
+    with pytest.raises(UpstreamChangedError) as raised:
+        client.logs(PROJECT, build)
+
+    assert raised.value.field == "error.data.name"
+
+
 def test_a_project_the_user_cannot_reach_is_not_found(client, upstream, build, file):
     upstream.bodies["/app/project/other/get_info"] = {"error": {"data": {"name": "builtins.Exception"}}}
 
@@ -654,7 +687,11 @@ def test_an_error_and_the_library_log_hold_neither_the_token_nor_the_log(client,
 def test_a_token_is_not_shown(client, build, file, monkeypatch):
     seen = []
     worker_call = type(client._transport).worker_call
-    monkeypatch.setattr(type(client._transport), "worker_call", lambda *args: seen.append(args) or worker_call(*args))
+    monkeypatch.setattr(
+        type(client._transport),
+        "worker_call",
+        lambda *args, **options: seen.append(args) or worker_call(*args, **options),
+    )
     client.logs(PROJECT, build)
 
     assert TOKEN not in repr(seen)

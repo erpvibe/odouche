@@ -1,3 +1,4 @@
+import dataclasses
 from datetime import UTC, datetime
 
 import pytest
@@ -67,6 +68,7 @@ class StandIn:
 
     def __init__(self):
         self.failures = {}
+        self.dropped = []
         self.calls = []
         self.options = None
 
@@ -112,7 +114,7 @@ class StandIn:
         return self._answer(("backups", project), backups)
 
     def builds(self, branch):
-        return self._answer(("builds", branch.id), [BUILD])
+        return self._answer(("builds", branch.id), [*self.dropped, BUILD])
 
     def build(self, branch, build_id):
         return self._answer(("build", branch, build_id), BUILD)
@@ -180,6 +182,23 @@ def test_walks_the_read_path_of_the_production_branch_on_a_read_only_client(clie
         "log tail  pass     20 lines",
         "8 passed, 0 failed, 0 skipped",
     ]
+
+
+def test_the_build_read_is_the_first_that_was_not_dropped(client, capsys):
+    client.dropped = [dataclasses.replace(BUILD, id=88300, status=BuildStatus.DROPPED)] * 2
+
+    assert live_check.main([PROJECT]) == 0
+    assert ("build", 51001, 88212) in client.calls
+    assert "builds    pass     3 builds" in capsys.readouterr().out
+
+
+def test_with_dropped_builds_only_the_first_is_read(client):
+    client.dropped = [dataclasses.replace(BUILD, id=88300, status=BuildStatus.DROPPED)]
+    client.builds = lambda branch: client._answer(("builds", branch.id), client.dropped)
+
+    live_check.main([PROJECT])
+
+    assert ("build", 51001, 88300) in client.calls
 
 
 def test_names_the_step_and_the_field_that_changed_and_runs_the_rest(client, capsys):

@@ -68,11 +68,11 @@ make live-check PROJECT=<name>
 ```
 
 It asks Odoo.sh, with your stored session, for who you are, your projects, that project's
-branches, the builds of its production branch (the first branch when it has none), one build, its
-logs and the end of one log. Each step reports whether the answer still has the shape the library
-reads, and names the field when it does not. A step with nothing to read, such as the logs of a
-build still waiting for a worker, is skipped. It changes nothing on Odoo.sh, and it refuses to run
-when `CI` is set.
+branches, the builds of its production branch (the first branch when it has none), one build
+that was not dropped, its logs and the end of one log. Each step reports whether the answer still
+has the shape the library reads, and names the field when it does not. A step with nothing to
+read, such as the logs of a build still waiting for a worker, is skipped. It changes nothing on
+Odoo.sh, and it refuses to run when `CI` is set.
 
 The report holds counts and field names only, no project, branch, commit or log text, so it can be
 pasted into an issue. Run it:

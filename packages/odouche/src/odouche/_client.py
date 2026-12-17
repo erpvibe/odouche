@@ -558,8 +558,9 @@ class Client:
     def logs(self, project: Project | str, build: Build) -> list[Log]:
         """List the logs a build of a project has, which is none while it waits for a worker.
 
-        Raises `NotFoundError` when the build is not among its branch's latest, or the project is
-        not one the session's user can reach.
+        Raises `NotFoundError` when the build is not among its branch's latest, when it was dropped
+        and its worker no longer has it, or when the project is not one the session's user can
+        reach.
         """
         return logs.logs(self._transport, _project_name(project), build)
 
@@ -573,7 +574,7 @@ class Client:
 
         With `tail`, only the last lines are yielded, out of the log's last mebibyte. A line
         longer than 64 KiB is cut. Closing the iterator closes the connection. Raises
-        `NotFoundError` when the build has no such log.
+        `NotFoundError` when the build has no such log, or none left as in `logs`.
         """
         return logs.read(self._transport, _project_name(project), build, kind, tail)
 
@@ -595,7 +596,7 @@ class Client:
         line read before. Odoo.sh is asked every second. Raises `StreamTimeoutError` after
         `timeout` seconds, which `math.inf` makes no limit, `UpstreamUnavailableError` when a
         failed request is not answered after two more tries, and `NotFoundError` when the build
-        has no such log.
+        has no such log, or none left as in `logs`.
         """
         return logs.follow(
             self._transport, _project_name(project), build, kind, timeout=timeout, tail=tail, offset=offset

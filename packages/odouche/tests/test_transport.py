@@ -233,6 +233,44 @@ def test_refuses_a_path_that_could_leave_the_worker(connect, path):
     assert upstream.requests == []
 
 
+WORKER_NOT_FOUND = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+        "code": 404,
+        "message": "404: Not Found",
+        "data": {"name": "werkzeug.exceptions.NotFound", "message": "404 Not Found: /paas/build/1/logs/list t0k3n"},
+    },
+}
+
+
+def test_a_worker_that_has_nothing_at_the_path_is_not_found_where_the_request_says_so(connect):
+    transport, upstream = connect(httpx2.Response(200, json=WORKER_NOT_FOUND))
+
+    with pytest.raises(NotFoundError, match="No such build") as raised:
+        transport.worker_call("logs", WORKER, "/paas/build/1/logs/list", Secret("t0k3n"), not_found="No such build.")
+
+    assert (raised.value.operation, raised.value.status) == ("logs", 200)
+    assert "t0k3n" not in f"{raised.value} {raised.value!r}"
+    assert upstream.rejected == 0
+
+
+def test_a_worker_that_has_nothing_at_the_path_is_a_change_of_shape_without_the_option(connect):
+    transport, _ = connect(httpx2.Response(200, json=WORKER_NOT_FOUND))
+
+    with pytest.raises(UpstreamChangedError) as raised:
+        transport.worker_call("mails", WORKER, "/paas/1/mail/json/fetch", Secret("t0k3n"))
+
+    assert raised.value.field == "error.data.name"
+
+
+def test_the_name_a_worker_gives_for_nothing_at_the_path_is_not_read_from_odoo_sh(connect):
+    transport, _ = connect(httpx2.Response(200, json=WORKER_NOT_FOUND))
+
+    with pytest.raises(UpstreamChangedError):
+        transport.call(OPERATION, PATH, not_found="No such branch.")
+
+
 def test_a_worker_is_asked_without_the_session(connect):
     transport, upstream = connect(fixture("build_logs_list.json"))
 

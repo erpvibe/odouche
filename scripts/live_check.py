@@ -58,7 +58,7 @@ def run(client: Client, project: str) -> list[Step]:
         if branch
         else _skip(steps, "builds", "a branch")
     )
-    latest = builds[0] if builds else None
+    latest = _kept(builds) if builds else None
     build = (
         _attempt(steps, "build", lambda: client.build(latest.branch_id, latest.id))
         if latest
@@ -147,6 +147,11 @@ def _failure(name: str, error: OdoucheError) -> Step:
 
 def _pick(branches: Sequence[Branch]) -> Branch:
     return next((branch for branch in branches if branch.stage is Stage.PRODUCTION), branches[0])
+
+
+def _kept(builds: Sequence[Build]) -> Build:
+    """Return the first build that was not dropped, whose worker still has its logs, or the first."""
+    return next((build for build in builds if build.status is not BuildStatus.DROPPED), builds[0])
 
 
 def _count(number: int, noun: str, plural: str | None = None) -> str:

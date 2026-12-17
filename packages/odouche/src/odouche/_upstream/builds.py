@@ -47,11 +47,16 @@ def build(transport: Transport, branch_id: int, build_id: int, *, within: float 
 
 def worker(transport: Transport, branch_id: int, build_id: int) -> str | None:
     """Return the address of the worker that holds a build, or `None` while it waits for one."""
+    return held(transport, branch_id, build_id)[0]
+
+
+def held(transport: Transport, branch_id: int, build_id: int) -> tuple[str | None, bool]:
+    """Return the address of a build's worker, as `worker` does, and whether the build was dropped."""
     number("build", build_id)
 
     for listed in _listed(transport, branch_id, DEFAULT_LIMIT):
         if listed.integer("id") == build_id:
-            return listed.optional_text("worker_url")
+            return listed.optional_text("worker_url"), listed.text("status") == BuildStatus.DROPPED.value
 
     raise not_listed(branch_id, build_id)
 
