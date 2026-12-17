@@ -13,7 +13,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from datetime import datetime
 from enum import Enum, StrEnum
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
-from typing import Annotated, TextIO
+from typing import Annotated, TextIO, cast
 
 import typer
 from rich import box
@@ -48,7 +48,10 @@ FormatOption = Annotated[
 
 @dataclass(frozen=True, slots=True)
 class Column[T]:
-    """One column of a table: its header, how to read the cell from a row, and how to style it."""
+    """One column of a table: its header, how to read the cell from a row, and how to style it.
+
+    A value that is a list or a tuple is a cell with one line for each item.
+    """
 
     header: str
     value: Callable[[T], object]
@@ -184,11 +187,15 @@ def _echo_line(text: str) -> None:
 
 
 def _cell[T](column: Column[T], item: T) -> Text:
-    """Make a cell of literal text, so a value holding `[bold]` or an escape sequence is not obeyed."""
+    """Make a cell of literal text, so a value holding `[bold]` or an escape sequence is not obeyed.
+
+    The only line breaks are between the items of a list: one inside a value is a space, as any other control.
+    """
     value = column.value(item)
     style = column.style(item) if column.style else None
+    lines = cast("Sequence[object]", value) if isinstance(value, (list, tuple)) else [] if value is None else [value]
 
-    return Text("" if value is None else strip_control(str(value)), style=style or "")
+    return Text("\n".join(strip_control(str(line)) for line in lines), style=style or "")
 
 
 # What the tests replace: where the lines go.

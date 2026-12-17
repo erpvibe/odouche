@@ -685,6 +685,8 @@ osh projects settings [OPTIONS] COMMAND [ARGS]...
 
 Show a project's settings, one per line, as its Settings page has them.
 
+The submodules and the IP allow list take one line for each entry.
+
 Odoo.sh shows them to an admin of the project only: anyone else gets exit code 5. The rows from `Dev install` to `Dev AI agent` are the defaults of new development branches. A submodule's public deploy key is in `--format json` only.
 
 ```text

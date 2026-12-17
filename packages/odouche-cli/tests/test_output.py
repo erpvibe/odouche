@@ -271,6 +271,37 @@ def test_a_table_cell_has_no_control_character(capsys: pytest.CaptureFixture[str
     assert capsys.readouterr().out == "Name\n[2Jann\nName  [2Jann\n"
 
 
+def test_a_cell_of_a_list_has_one_line_for_each_item_and_no_other_line_break(capsys: pytest.CaptureFixture[str]):
+    columns = [
+        Column[Owner]("Name", lambda owner: owner.name),
+        Column[Owner]("Keys", lambda owner: [f"{owner.name}-a\nb\x1b[2J", f"{owner.name}-c"]),
+        Column[Owner]("Empty", lambda _: ()),
+    ]
+
+    Output().one(Owner("ann"), columns)
+
+    assert capsys.readouterr().out == "Name   ann\nKeys   ann-a b[2J\n       ann-c\nEmpty\n"
+
+
+def test_an_item_of_a_list_has_no_control_character(capsys: pytest.CaptureFixture[str]):
+    columns = [Column[Owner]("Keys", lambda owner: [f"a{CONTROLS}\r\u2028\u2029b", owner.name])]
+
+    Output().one(Owner("ann"), columns)
+
+    assert capsys.readouterr().out == "Keys  a  b\n      ann\n"
+
+
+def test_a_list_in_a_row_of_a_table_puts_its_other_items_under_the_first(capsys: pytest.CaptureFixture[str]):
+    columns = [
+        Column[Owner]("Name", lambda owner: owner.name),
+        Column[Owner]("Keys", lambda owner: [f"{owner.name}-a", f"{owner.name}-b"]),
+    ]
+
+    Output().rows([Owner("ann"), Owner("bob")], columns, empty="")
+
+    assert capsys.readouterr().out == "Name  Keys\nann   ann-a\n      ann-b\nbob   bob-a\n      bob-b\n"
+
+
 def test_json_escapes_every_control_character(capsys: pytest.CaptureFixture[str]):
     owner = Owner(f"ann{CONTROLS}é")
 

@@ -183,7 +183,7 @@ _SETTINGS = [
     Column[odouche.BranchSettings]("OS", lambda read: read.machine),
     Column[odouche.BranchSettings]("Recommended OS", lambda read: read.recommended_machine),
     Column[odouche.BranchSettings]("OS on next commit", lambda read: read.next_machine),
-    Column[odouche.BranchSettings]("Domains", lambda read: ", ".join(read.domains)),
+    Column[odouche.BranchSettings]("Domains", lambda read: list(read.domains)),
     Column[odouche.BranchSettings]("DNS target", lambda read: read.dns_target),
 ]
 

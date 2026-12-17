@@ -456,9 +456,8 @@ def _mail_date(mail: odouche.Mail) -> str:
     return mail.date_text if mail.date is None else ago(mail.date)
 
 
-def _attachments(content: odouche.MailContent) -> str | None:
-    named = [f"{attachment.name or '(no name)'} ({attachment.size} B)" for attachment in content.attachments]
-    return ", ".join(named) or None
+def _attachments(content: odouche.MailContent) -> list[str]:
+    return [f"{attachment.name or '(no name)'} ({attachment.size} B)" for attachment in content.attachments]
 
 
 def _rebuilt(project: str, branch: odouche.Branch, latest: odouche.Build | None) -> list[str]:

@@ -126,8 +126,18 @@ def changes(client: type[StubClient]) -> list[str]:
 
 
 def pairs(result: Result) -> dict[str, str]:
-    found = [re.split(r"\s{2,}", line.strip(), maxsplit=1) for line in result.stdout.splitlines()]
-    return {row[0]: row[1] if len(row) > 1 else "" for row in found}
+    """Read each line as a label and its value. A line that starts with a space is one more line of the value above."""
+    read: dict[str, str] = {}
+
+    for line in result.stdout.splitlines():
+        row = re.split(r"\s{2,}", line.strip(), maxsplit=1)
+
+        if line.startswith(" "):
+            read[next(reversed(read))] += f"\n{line.strip()}"
+        else:
+            read[row[0]] = row[1] if len(row) > 1 else ""
+
+    return read
 
 
 def said(result: Result) -> str:
@@ -192,7 +202,7 @@ def test_an_address_is_added_after_those_listed_and_access_is_named(client: type
         "This changes who can reach the project: ip_allow_list.",
     ]
     assert "including access? [y/N]" in result.stderr
-    assert pairs(result)["IP allow list"] == f"{OFFICE}, {HOME}, {VPN}"
+    assert pairs(result)["IP allow list"] == f"{OFFICE}\n{HOME}\n{VPN}"
 
 
 def test_a_removed_entry_is_said_to_need_the_one_hour_rule(client: type[StubClient]):
@@ -251,7 +261,7 @@ def test_an_address_already_allowed_and_an_entry_not_listed_send_nothing(client:
         f"{VPN} is not in the list.",
         "Nothing was sent: every setting already has that value.",
     ]
-    assert pairs(result)["IP allow list"] == f"{OFFICE}, {HOME}"
+    assert pairs(result)["IP allow list"] == f"{OFFICE}\n{HOME}"
 
 
 def test_a_mix_sends_what_differs_and_names_access_once(client: type[StubClient]):

@@ -91,8 +91,21 @@ def run(*args: str) -> Result:
 
 
 def rows(result: Result) -> dict[str, str]:
-    """Read each line as a label and its value, which two spaces or more separate."""
-    return dict(re.split(r"\s{2,}", line.strip(), maxsplit=1) for line in result.stdout.splitlines())  # pyright: ignore[reportReturnType]
+    """Read each line as a label and its value, which two spaces or more separate.
+
+    A line that starts with a space has no label: it is one more line of the value above it.
+    """
+    read: dict[str, str] = {}
+
+    for line in result.stdout.splitlines():
+        if line.startswith(" "):
+            label = next(reversed(read))
+            read[label] += f"\n{line.strip()}"
+        else:
+            label, value = re.split(r"\s{2,}", line, maxsplit=1)
+            read[label] = value
+
+    return read
 
 
 def test_shows_each_setting_on_its_own_line(client: type[StubClient]):
@@ -121,9 +134,30 @@ def test_shows_each_setting_on_its_own_line(client: type[StubClient]):
         "Dev test tags": "/sale:TestSale",
         "Dev demo data": "yes",
         "Dev AI agent": "opencode",
-        "IP allow list": "198.51.100.42, 2001:db8::/32",
+        "IP allow list": "198.51.100.42\n2001:db8::/32",
     }
     assert PUBLIC_KEY not in result.stdout
+
+
+def test_each_submodule_and_each_allowed_address_is_on_its_own_line_under_the_first(client: type[StubClient]):
+    other = replace(THEME, id=71002, url="git@github.com:acme-corp/acme-reports.git")
+    client.found = replace(SETTINGS, submodules=(THEME, other))
+    lines = run().stdout.splitlines()
+    first = next(number for number, line in enumerate(lines) if line.startswith("Submodules"))
+    column = lines[first].index("git@")
+
+    assert lines[first][column:] == f"git@github.com:acme-corp/acme-theme.git ({FINGERPRINT})"
+    assert lines[first + 1] == " " * column + f"git@github.com:acme-corp/acme-reports.git ({FINGERPRINT})"
+    assert lines[first + 2].startswith("Storage")
+    assert lines[-2:] == [f"IP allow list{' ' * (column - 13)}198.51.100.42", " " * column + "2001:db8::/32"]
+
+
+def test_a_line_break_in_a_submodule_s_url_does_not_start_a_line(client: type[StubClient]):
+    client.found = replace(SETTINGS, submodules=(replace(THEME, url="git@github.com:acme\nIP allow list  0.0.0.0/0"),))
+    result = run()
+
+    assert sum(line.startswith("IP allow list") for line in result.stdout.splitlines()) == 1
+    assert rows(result)["Submodules"] == f"git@github.com:acme IP allow list  0.0.0.0/0 ({FINGERPRINT})"
 
 
 def test_what_is_empty_is_none_and_one_minute_is_singular(client: type[StubClient]):

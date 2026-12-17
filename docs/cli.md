@@ -119,6 +119,8 @@ osh --format json projects settings show --project acme-shop | jq .ip_allow_list
 - The table gives the timeouts in minutes, as the page does, and a submodule as its URL and the
   fingerprint of its deploy key. The JSON gives the timeouts in seconds and each submodule's
   public deploy key too.
+- The submodules and the IP allow list take one line for each entry, the first beside the label
+  and the others under it.
 - A submodule URL is shown without its query, its fragment and its credentials, or as `none` when
   it cannot be read safely, as [the library](library.md#project-settings) has it. Every token and code Odoo.sh sends with the
   settings is dropped unread.
@@ -587,7 +589,9 @@ osh --format json builds show --project acme --branch feature-x | jq -r .result
   shown in UTC. JSON has the time itself.
 - A stage, a status or a result `osh` does not know is shown as Odoo.sh names it.
 - A table has the control characters removed from every cell, and a tab or a line break made a
-  space, so a commit message cannot drive the terminal. JSON has them escaped, in a `LogLine`
+  space, so a commit message cannot drive the terminal. A cell that holds several entries, such
+  as a project's submodules or a branch's domains, has one line for each, and that is its only
+  line break. JSON has them escaped, in a `LogLine`
   too, so `--strip` has no effect on it. The lines of [`osh logs`](#reading-a-log) keep them when
   stdout is not a terminal.
 

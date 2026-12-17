@@ -99,6 +99,8 @@ def show(ctx: typer.Context, project: ProjectOption = None) -> None:
 def settings_show(ctx: typer.Context, project: ProjectOption = None) -> None:
     """Show a project's settings, one per line, as its Settings page has them.
 
+    The submodules and the IP allow list take one line for each entry.
+
     Odoo.sh shows them to an admin of the project only: anyone else gets exit code 5. The rows from `Dev install` to `Dev AI agent` are the defaults of new development branches. A submodule's public deploy key is in `--format json` only.
     """
     output: Output = ctx.obj
@@ -761,10 +763,13 @@ def _minutes(seconds: int) -> str:
     return f"{minutes:g} minute{'' if minutes == 1 else 's'}"
 
 
-def _submodules(read: odouche.ProjectSettings) -> str:
+def _submodules(read: odouche.ProjectSettings) -> list[str] | str:
     # An empty URL is one the library could not read without what may be part of a password.
-    listed = (f"{shown(_untrusted(sub.url))} ({_untrusted(sub.fingerprint)})" for sub in read.submodules)
-    return ", ".join(listed) or "none"
+    return [f"{shown(_untrusted(sub.url))} ({_untrusted(sub.fingerprint)})" for sub in read.submodules] or "none"
+
+
+def _allowed(read: odouche.ProjectSettings) -> list[str] | str:
+    return [str(entry) for entry in read.ip_allow_list] or "none"
 
 
 _SETTINGS = [
@@ -787,5 +792,5 @@ _SETTINGS = [
     Column[odouche.ProjectSettings]("Dev test tags", lambda read: shown(read.test_tags)),
     Column[odouche.ProjectSettings]("Dev demo data", lambda read: shown(read.demo_data)),
     Column[odouche.ProjectSettings]("Dev AI agent", lambda read: shown(read.ai_agent)),
-    Column[odouche.ProjectSettings]("IP allow list", lambda read: shown(read.ip_allow_list)),
+    Column[odouche.ProjectSettings]("IP allow list", _allowed),
 ]

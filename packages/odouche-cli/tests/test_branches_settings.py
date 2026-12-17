@@ -145,7 +145,14 @@ def test_a_branch_of_its_own_shows_its_values(client: type[StubClient]):
     assert (shown["Tests"], shown["Test tags"]) == ("tags", "/sale")
     assert (shown["Odoo version"], shown["Revision id"]) == ("18.0", "4021")
     assert shown["OS on next commit"] == "ubuntu-26.04"
-    assert shown["Domains"] == "www.example.com, shop.example.com"
+
+    lines = run("--project", "acme", "--branch", "main").stdout.splitlines()
+    first = next(number for number, line in enumerate(lines) if line.startswith("Domains"))
+    column = lines[first].index("www")
+
+    assert lines[first][column:] == "www.example.com"
+    assert lines[first + 1] == " " * column + "shop.example.com"
+    assert lines[first + 2].startswith("DNS target")
 
 
 def test_as_json_is_the_whole_model_with_the_library_values():
